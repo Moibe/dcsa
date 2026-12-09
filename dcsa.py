@@ -595,6 +595,7 @@ def cmd_run(cfg: Config) -> int:
         return 1
     stop_event = kernel32.CreateEventW(None, True, False, STOP_EVENT_NAME)
     kernel32.ResetEvent(stop_event)
+    cfg.carpeta_clips.mkdir(parents=True, exist_ok=True)  # visible desde el inicio, aunque no haya clips
 
     buffer_lock = threading.Lock()
     recorder = Recorder(cfg, buffer_lock)
