@@ -3,7 +3,9 @@
 
 # Dispositivos. Para ver los nombres:  ffmpeg -hide_banner -list_devices true -f dshow -i dummy
 camara = "GENERAL WEBCAM"
-microfono = "Microphone (GENERAL WEBCAM)"   # "" = grabar sin audio
+# Micrófono de la laptop: en una prueba con voz sonó ~4 dB más fuerte y con ~14 dB menos ruido de
+# fondo que el de la webcam ("Microphone (GENERAL WEBCAM)"). Aplica supresión de ruido.
+microfono = "Microphone Array (Intel® Smart Sound Technology for Digital Microphones)"   # "" = sin audio
 
 resolucion = "1920x1080"
 fps = 30
