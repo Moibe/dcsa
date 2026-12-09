@@ -89,6 +89,7 @@ def main() -> int:
     ap.add_argument("--hasta", type=parse_time, help="fin dentro del clip (s o m:ss)")
     ap.add_argument("--modelo", default=DEFAULT_MODEL, help=f"modelo Whisper (por omisión {DEFAULT_MODEL})")
     ap.add_argument("--idioma", default="es", help="idioma hablado (por omisión es)")
+    ap.add_argument("--pista", type=int, default=0, help="pista de audio: 0 = micrófono principal, 1 = microfono2")
     ap.add_argument("--srt", action="store_true", help="guardar subtítulos .srt junto al clip")
     args = ap.parse_args()
 
@@ -116,7 +117,18 @@ def main() -> int:
     from faster_whisper import WhisperModel, decode_audio
 
     t0 = time.time()
-    audio = decode_audio(str(clip), sampling_rate=SR)
+    if args.pista:  # otra pista de audio (p. ej. el segundo micrófono): la extrae ffmpeg
+        import subprocess
+
+        import numpy as np
+        r = subprocess.run(["ffmpeg", "-v", "error", "-i", str(clip), "-map", f"0:a:{args.pista}", "-ac", "1",
+                            "-ar", str(SR), "-f", "f32le", "-"], capture_output=True)
+        if r.returncode:
+            print(f"El clip no tiene la pista de audio {args.pista}.")
+            return 1
+        audio = np.frombuffer(r.stdout, dtype=np.float32)
+    else:
+        audio = decode_audio(str(clip), sampling_rate=SR)
     total = len(audio) / SR
     a = int(args.desde * SR)
     b = int(args.hasta * SR) if args.hasta is not None else len(audio)

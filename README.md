@@ -64,6 +64,9 @@ laptop: el audio no sale del equipo. De internet solo se baja el modelo, la prim
 .venv\Scripts\python transcribir.py CLIP.mp4 --modelo small         # el doble de rápido, menos preciso
 ```
 
+Si `config.toml` tiene `microfono2`, cada video lleva dos pistas de audio: la primera es `microfono`
+(la que tocan los reproductores) y la segunda `microfono2`. Con `--pista 1` se transcribe la segunda.
+
 Cómo leer el resultado:
 
 - Cada renglón trae el minuto dentro del clip y la confianza media por palabra. Las palabras que

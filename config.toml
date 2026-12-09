@@ -7,7 +7,10 @@ camara = "GENERAL WEBCAM"
 # fondo que el de la webcam ("Microphone (GENERAL WEBCAM)"). Aplica supresión de ruido.
 microfono = "Microphone Array (Intel® Smart Sound Technology for Digital Microphones)"   # "" = sin audio
 
-resolucion = "1920x1080"
+# Segundo micrófono, grabado en otra pista de audio del mismo video (los reproductores tocan la primera).
+# Está para comparar en conversaciones reales cuál entiende mejor una voz lejana. "" = solo un micrófono.
+microfono2 = "Microphone (GENERAL WEBCAM)"
+resolucion ="1920x1080"
 fps = 30
 bitrate = "5M"
 codificador = "h264_qsv"   # Intel Quick Sync (la gráfica hace el trabajo); "libx264" = por CPU

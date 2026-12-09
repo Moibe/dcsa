@@ -63,6 +63,7 @@ class Config:
     ffmpeg: str
     atajos: dict[str, float]
     atajo_estado: str = ""  # Ctrl+Alt+<tecla> = mostrar si está grabando ("" = sin atajo)
+    microfono2: str = ""  # segundo micrófono, en otra pista de audio ("" = solo uno)
 
     @property
     def buffer_dir(self) -> Path:
@@ -105,6 +106,7 @@ def load_config(path: Path) -> Config:
         ffmpeg=shutil.which(ff) or ff,
         atajos=atajos,
         atajo_estado=estado,
+        microfono2=d.get("microfono2", "") if d.get("microfono", "") else "",
     )
 
 
@@ -243,9 +245,14 @@ def ffmpeg_record_cmd(cfg: Config, run: str) -> list[str]:
            # de DirectShow para el video (el mismo que usa el audio) en vez de los tiempos de la cámara.
            "-f", "dshow", "-use_video_device_timestamps", "0", "-audio_buffer_size", "50",
            "-rtbufsize", "256M", "-vcodec", "mjpeg", "-video_size", cfg.resolucion,
-           "-framerate", str(cfg.fps), "-i", src, "-map", "0:v"]
+           "-framerate", str(cfg.fps), "-i", src]
+    if cfg.microfono2:
+        cmd += ["-f", "dshow", "-audio_buffer_size", "50", "-i", f"audio={cfg.microfono2}"]
+    cmd += ["-map", "0:v"]
     if cfg.microfono:
         cmd += ["-map", "0:a"]
+    if cfg.microfono2:
+        cmd += ["-map", "1:a"]  # segunda pista de audio; los reproductores tocan la primera
     cmd += [
         # Sin duplicar cuadros: si el proceso se congela (suspensión), no "rellena" el hueco.
         "-fps_mode", "vfr",
@@ -394,7 +401,7 @@ class Recorder:
             log.warning("No pude atar ffmpeg a este proceso (error %d)", ctypes.get_last_error())
         self._started_at = now
         self._progress = (None, now)
-        log.info("Grabando %s%s", self.cfg.camara, f" + {self.cfg.microfono}" if self.cfg.microfono else "")
+        log.info("Grabando %s%s", self.cfg.camara, "".join(f" + {m}" for m in (self.cfg.microfono, self.cfg.microfono2) if m))
 
     def _stop_ffmpeg(self, graceful: bool = True) -> None:
         p, self.proc = self.proc, None
