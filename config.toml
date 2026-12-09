@@ -1,0 +1,28 @@
+# Configuración de DCSA.
+# Después de cambiar algo:  python dcsa.py stop   y luego   python dcsa.py start
+
+# Dispositivos. Para ver los nombres:  ffmpeg -hide_banner -list_devices true -f dshow -i dummy
+camara = "GENERAL WEBCAM"
+microfono = "Microphone (GENERAL WEBCAM)"   # "" = grabar sin audio
+
+resolucion = "1920x1080"
+fps = 30
+bitrate = "5M"
+codificador = "h264_qsv"   # Intel Quick Sync (la gráfica hace el trabajo); "libx264" = por CPU
+
+# Cuántos minutos hacia atrás se conservan y de cuántos segundos es cada pedazo del buffer.
+ventana_minutos = 30
+segmento_segundos = 5
+
+carpeta_clips = "~/Videos/DCSA"
+# Va fuera de AppData a propósito: el Python de la Microsoft Store redirige lo que se escribe ahí.
+carpeta_datos = "~/.dcsa"
+
+ffmpeg = "ffmpeg"
+
+# Ctrl+Alt+<tecla> = guardar los últimos N minutos
+[atajos]
+"1" = 5
+"2" = 10
+"3" = 15
+"0" = 30

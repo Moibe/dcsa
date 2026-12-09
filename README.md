@@ -1,0 +1,74 @@
+# DCSA: dashcam para la webcam
+
+Graba la webcam sin parar, como una dashcam o la grabación del PlayStation: siempre conserva los
+últimos 30 minutos y borra solo lo más viejo. Cuando pasa algo que quieres guardar, aprietas un
+atajo y guarda los últimos N minutos como MP4. Tarda unos segundos y no pierde calidad.
+
+## Atajos
+
+| Atajo | Guarda |
+|---|---|
+| `Ctrl+Alt+1` | últimos 5 min |
+| `Ctrl+Alt+2` | últimos 10 min |
+| `Ctrl+Alt+3` | últimos 15 min |
+| `Ctrl+Alt+0` | los 30 min completos |
+
+Los clips quedan en `C:\Users\usuario\Videos\DCSA` con nombres como
+`DCSA_2026-12-09_11-28-52_10min.mp4` (fecha y hora en que apretaste el atajo). No hay notificación:
+el archivo aparece en la carpeta unos 5 segundos después.
+
+## Comandos
+
+```powershell
+python dcsa.py start       # arrancar en segundo plano (sin ventana)
+python dcsa.py stop        # detener
+python dcsa.py status      # ¿está grabando?, cuánto buffer hay, cuántos clips
+python dcsa.py save 10     # guardar los últimos 10 min desde la terminal
+python dcsa.py run         # grabar en primer plano, viendo el log (Ctrl+C para salir)
+python dcsa.py install     # arrancar solo al iniciar sesión en Windows
+python dcsa.py uninstall   # quitar el arranque automático
+```
+
+El arranque automático también se puede apagar desde el Administrador de tareas, en *Aplicaciones de arranque*.
+
+## Requisitos
+
+- Windows 10/11, Python 3.11+ (sin paquetes extra) y FFmpeg en el `PATH` (aquí: `C:\ffmpeg\bin`).
+- Configuración en [config.toml](config.toml): cámara, micrófono, resolución, ventana, atajos y carpetas.
+  Después de cambiarla hay que correr `stop` y luego `start`.
+
+## Dónde queda cada cosa
+
+| Qué | Dónde |
+|---|---|
+| Clips guardados | `~/Videos/DCSA` |
+| Buffer circular (~1 GB para 30 min) | `~/.dcsa/buffer` |
+| Log de la app | `~/.dcsa/dcsa.log` |
+| Log de ffmpeg | `~/.dcsa/ffmpeg.log` |
+
+`~` es `C:\Users\usuario`. Los datos van fuera de `AppData` a propósito: el Python de la Microsoft
+Store redirige lo que se escribe ahí a una carpeta privada.
+
+## Cómo funciona
+
+1. **Grabar.** ffmpeg captura la webcam (MJPEG) y el micrófono, los codifica con la GPU Intel
+   (`h264_qsv`, ~3 % de CPU) y escribe pedazos de 5 s: `~/.dcsa/buffer/<hora>_<corrida>.ts`.
+2. **Reciclar.** Cada 30 s se borran los pedazos con más de 31 minutos.
+3. **Guardar.** El atajo espera a que cierre el pedazo en curso, toma los que cubren los últimos N
+   minutos y los une sin recodificar: los de una misma corrida de ffmpeg se pegan byte a byte y
+   las corridas distintas se encadenan.
+4. **Vigilar.** Si ffmpeg se cae o deja de escribir 20 s, se reinicia solo (5, 10, 20… hasta 60 s
+   de espera si falla seguido). Antes de que el equipo se suspenda se detiene, y se reanuda al
+   despertar.
+
+Detalles técnicos y pruebas: [docs/poc-buffer-circular.md](docs/poc-buffer-circular.md).
+
+## A tener en cuenta
+
+- **La cámara queda ocupada.** Mientras DCSA graba, otras apps (Teams, Zoom) no pueden usar la
+  `GENERAL WEBCAM`; para juntas usa la cámara integrada. El LED de la webcam queda encendido.
+- **Precisión de ±5 s.** "Últimos 10 min" da entre 10:00 y 10:10, porque se corta en los bordes de los pedazos.
+- **Huecos.** Si la cámara estuvo desconectada o el equipo suspendido, el clip salta ese hueco
+  (no lo rellena con negro).
+- **Esta webcam entrega ~20 fps** (con poca luz), aunque anuncia 30. Se graba con los tiempos reales,
+  así que el video no sale acelerado.

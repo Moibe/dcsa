@@ -59,3 +59,39 @@ audio y video alineados.
 - Vigilante que reinicie FFmpeg si la cámara se desconecta o la laptop se suspende.
 - Atajo de teclado global para disparar el guardado.
 - Arranque automático con Windows.
+
+## Actualización: lo que cambió en la versión real ([dcsa.py](../dcsa.py))
+
+Mediciones con capturas de 40 s y `-c copy`:
+
+| | `-use_wallclock_as_timestamps 1` (PoC) | `-use_video_device_timestamps 0` (final) |
+|---|---|---|
+| Video | 20.44 fps reales, saltos de 30–75 ms | 20.46 fps reales, saltos de 44–66 ms |
+| Audio | arranca ~0.35 s **tarde** (el bloque de 0.5 s se marca al terminar) | alineado con el video |
+
+- **Timestamps:** `-use_video_device_timestamps 0` (opción de dshow para cámaras con tiempos
+  falsos) y `-audio_buffer_size 50`. El video toma el reloj de DirectShow, el mismo del audio.
+- **Deriva del micrófono:** unos +300–400 ppm (~30 s/día). Se corrige con
+  `aresample=async=100:min_hard_comp=1`, que estira el audio hasta 100 muestras/s.
+- **Framerate variable** (`-fps_mode vfr`) en vez de duplicar cuadros a 30 fps. Después de una
+  suspensión, el modo cfr intentaría "rellenar" horas de cuadros.
+- **Sin cuadros B (`-bf 0`).** Con framerate variable, `h264_qsv` generaba ~170 avisos/min de
+  "Non-monotonic DTS".
+- **Keyframes** con `expr:if(isnan(prev_forced_t),1,gte(t,prev_forced_t+5))`: cuentan desde el
+  anterior, así un salto de tiempo no los dispara en cadena.
+- **Flujo continuo:** `-individual_header_trailer 0` deja un solo flujo MPEG-TS partido en archivos.
+  Pegar pedazos independientes daba "Packet corrupt" en cada unión porque los contadores de
+  continuidad reiniciaban.
+- **Nombres** `<hora>_<corrida>.ts` (`-strftime 1`). Al guardar, cada corrida se pega byte a byte
+  (`concat:a|b|c`, línea de tiempo exacta) y las corridas se encadenan con el demuxer concat
+  (`-protocol_whitelist file,concat,crypto,data`). Usar solo el demuxer concat daba ~10 ms de
+  audio encimado en cada unión.
+- **Teclado Latinoamericano:** `AltGr` = `Ctrl+Alt`, pero `AltGr+0…9` no producen caracteres
+  (verificado con `ToUnicodeEx`), así que los atajos `Ctrl+Alt+dígito` no interfieren al escribir.
+- **Python de la Microsoft Store:** redirige lo que se escribe en `AppData` a
+  `AppData\Local\Packages\PythonSoftwareFoundation...\LocalCache`. El registro (HKCU) no se redirige,
+  y la cámara funciona desde un ffmpeg lanzado por ese Python.
+
+Prueba final (ventana de 1 min): atajo → clip en ~5 s (0.2 s de unión), ffmpeg matado a la mitad →
+se reinicia en 5 s, clip que cruza la caída = 61.1 s con 0 avisos al unir y un solo cuadro dañado
+(el que se escribía al matar el proceso). CPU de ffmpeg: 2.8 % del equipo, 225 MB de RAM.
