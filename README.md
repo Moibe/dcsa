@@ -51,6 +51,35 @@ python dcsa.py uninstall   # quitar el arranque automático
 
 El arranque automático también se puede apagar desde el Administrador de tareas, en *Aplicaciones de arranque*.
 
+## Transcribir un clip (opcional)
+
+`transcribir.py` pasa a texto lo que se dice en un clip, para saber si las voces quedaron
+entendibles. Usa [faster-whisper](https://github.com/SYSTRAN/faster-whisper) en el procesador de la
+laptop: el audio no sale del equipo. De internet solo se baja el modelo, la primera vez (~1.5 GB).
+
+```powershell
+.venv\Scripts\python transcribir.py                                 # el clip más reciente
+.venv\Scripts\python transcribir.py CLIP.mp4 --desde 2:30 --hasta 3:10
+.venv\Scripts\python transcribir.py CLIP.mp4 --srt                  # además deja CLIP.srt (subtítulos)
+.venv\Scripts\python transcribir.py CLIP.mp4 --modelo small         # el doble de rápido, menos preciso
+```
+
+Cómo leer el resultado:
+
+- Cada renglón trae el minuto dentro del clip y la confianza media por palabra. Las palabras que
+  Whisper no oyó con claridad salen `[así?]`. Al final dice qué porcentaje fueron dudosas: con voz
+  clara y cerca del micrófono sale alrededor de 10 %.
+- `(N s sin texto)` es una pausa, o un tramo que Whisper se saltó.
+- `(¿inventado?)` marca frases que Whisper escribe sobre ruido sin voz, como "Gracias por ver el
+  video" o un "Gracias" suelto. El minuto que les asigna tampoco es confiable.
+
+Solo procesa los tramos con sonido de voz y corre con prioridad baja para no quitarle CPU a la
+grabación. En esta laptop, `large-v3-turbo` (el modelo por omisión) tarda lo mismo que dura la voz,
+más unos 10 s de carga. `--modelo small` va al doble de rápido, pero duda en 1 de cada 4 palabras
+(turbo, en 1 de cada 14).
+
+Para instalarlo en otra máquina: `.venv\Scripts\python -m pip install faster-whisper`.
+
 ## Requisitos
 
 - Windows 10/11, Python 3.11+ (sin paquetes extra) y FFmpeg en el `PATH` (aquí: `C:\ffmpeg\bin`).
@@ -65,6 +94,7 @@ El arranque automático también se puede apagar desde el Administrador de tarea
 | Buffer circular (~1 GB para 30 min) | `~/.dcsa/buffer` |
 | Log de la app | `~/.dcsa/dcsa.log` |
 | Log de ffmpeg | `~/.dcsa/ffmpeg.log` |
+| Modelos de Whisper | `~/.cache/huggingface/hub` |
 
 `~` es `C:\Users\usuario`. Los datos van fuera de `AppData` a propósito: el Python de la Microsoft
 Store redirige lo que se escribe ahí a una carpeta privada.
