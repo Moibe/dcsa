@@ -12,6 +12,9 @@ atajo y guarda los últimos N minutos como MP4. Tarda unos segundos y no pierde 
 | `Ctrl+Alt+2` | últimos 10 min |
 | `Ctrl+Alt+3` | últimos 15 min |
 | `Ctrl+Alt+0` | los 30 min completos |
+| `Ctrl+Alt+9` | no guarda nada: muestra 2 s el aviso "Ok, running" si está grabando |
+
+Si aprietas `Ctrl+Alt+9` y no aparece nada, DCSA está cerrado: `python dcsa.py start`.
 
 Los clips quedan en `C:\Users\usuario\Videos\DCSA` con nombres como
 `DCSA_2026-12-09_11-28-52_10min.mp4` (fecha y hora en que apretaste el atajo). No hay notificación:

@@ -20,6 +20,9 @@ carpeta_datos = "~/.dcsa"
 
 ffmpeg = "ffmpeg"
 
+# Ctrl+Alt+<tecla> = aviso discreto "Ok, running" si está grabando. Si no aparece nada, DCSA está cerrado.
+atajo_estado = "9"
+
 # Ctrl+Alt+<tecla> = guardar los últimos N minutos
 [atajos]
 "1" = 5

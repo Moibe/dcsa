@@ -61,6 +61,7 @@ class Config:
     carpeta_datos: Path
     ffmpeg: str
     atajos: dict[str, float]
+    atajo_estado: str = ""  # Ctrl+Alt+<tecla> = mostrar si está grabando ("" = sin atajo)
 
     @property
     def buffer_dir(self) -> Path:
@@ -83,7 +84,8 @@ def load_config(path: Path) -> Config:
     with open(path, "rb") as f:
         d = tomllib.load(f)
     atajos = {str(k).upper(): float(v) for k, v in d.get("atajos", {}).items()}
-    for k in atajos:
+    estado = str(d.get("atajo_estado", "")).upper()
+    for k in [*atajos, *([estado] if estado else [])]:
         if len(k) != 1 or not (k.isdigit() or "A" <= k <= "Z"):
             raise ValueError(f"Atajo inválido en {path}: {k!r} (usa un dígito o una letra)")
     ff = d.get("ffmpeg", "ffmpeg")
@@ -101,6 +103,7 @@ def load_config(path: Path) -> Config:
         carpeta_datos=_expand(d.get("carpeta_datos", "~/.dcsa")),
         ffmpeg=shutil.which(ff) or ff,
         atajos=atajos,
+        atajo_estado=estado,
     )
 
 
@@ -588,6 +591,37 @@ def message_loop(stop_event) -> None:
 
 # --------------------------------------------------------------------------- comandos
 
+STATUS_HOTKEY_ID = 1000
+
+
+def show_toast(text: str, ok: bool) -> None:
+    """Lanza el aviso en un proceso aparte (tkinter necesita su propio hilo principal)."""
+    args = [_pythonw(), str(ROOT / "dcsa.py"), "toast", text] + ([] if ok else ["--error"])
+    subprocess.Popen(args, creationflags=NO_WINDOW, stdin=subprocess.DEVNULL,
+                     stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
+
+
+def cmd_toast(text: str, ok: bool) -> int:
+    """Aviso discreto: pastilla oscura abajo a la derecha, 2 s, sin robar el foco."""
+    import tkinter as tk
+    root = tk.Tk()
+    root.overrideredirect(True)
+    root.attributes("-topmost", True)
+    root.attributes("-alpha", 0.92)
+    root.configure(bg="#1f1f1f")
+    tk.Label(root, text="●", fg="#3ecf6e" if ok else "#e5534b", bg="#1f1f1f",
+             font=("Segoe UI", 11)).pack(side="left", padx=(14, 6), pady=8)
+    tk.Label(root, text=text, fg="#f0f0f0", bg="#1f1f1f",
+             font=("Segoe UI", 10)).pack(side="left", padx=(0, 16), pady=8)
+    root.update_idletasks()
+    x = root.winfo_screenwidth() - root.winfo_width() - 24
+    y = root.winfo_screenheight() - root.winfo_height() - 72
+    root.geometry(f"+{x}+{y}")
+    root.after(2000, root.destroy)
+    root.mainloop()
+    return 0
+
+
 def cmd_run(cfg: Config) -> int:
     mutex = kernel32.CreateMutexW(None, False, MUTEX_NAME)  # noqa: F841 (vive hasta que salga el proceso)
     if ctypes.get_last_error() == ERROR_ALREADY_EXISTS:
@@ -604,6 +638,15 @@ def cmd_run(cfg: Config) -> int:
     hotkeys: dict[int, tuple[str, float]] = {}
 
     def on_hotkey(hk_id: int) -> None:
+        if hk_id == STATUS_HOTKEY_ID:
+            segs = list_segments(cfg.buffer_dir)
+            try:
+                ok = bool(segs) and time.time() - segs[-1].path.stat().st_mtime < 10
+            except OSError:
+                ok = False
+            log.info("Ctrl+Alt+%s: estado = %s", cfg.atajo_estado, "grabando" if ok else "NO está grabando")
+            show_toast("Ok, running" if ok else "DCSA: no está grabando", ok)
+            return
         if hk_id not in hotkeys:
             return
         key, minutes = hotkeys[hk_id]
@@ -618,6 +661,9 @@ def cmd_run(cfg: Config) -> int:
             hotkeys[i] = (key, minutes)
         else:
             log.error("No pude registrar Ctrl+Alt+%s (¿otra app ya lo usa?)", key)
+    if cfg.atajo_estado and not user32.RegisterHotKey(
+            win.hwnd, STATUS_HOTKEY_ID, MOD_CONTROL | MOD_ALT | MOD_NOREPEAT, ord(cfg.atajo_estado)):
+        log.error("No pude registrar Ctrl+Alt+%s (¿otra app ya lo usa?)", cfg.atajo_estado)
     log.info("DCSA listo. Ventana de %g min; atajos: %s", cfg.ventana_minutos,
              ", ".join(f"Ctrl+Alt+{k} = {m:g} min" for k, m in sorted(cfg.atajos.items())))
 
@@ -759,7 +805,12 @@ def main(argv: list[str] | None = None) -> int:
     sub.add_parser("save", help="guardar los últimos N minutos").add_argument("minutos", type=float)
     sub.add_parser("install", help="arrancar al iniciar sesión")
     sub.add_parser("uninstall", help="quitar el arranque automático")
+    t = sub.add_parser("toast", help=argparse.SUPPRESS)
+    t.add_argument("texto")
+    t.add_argument("--error", action="store_true")
     args = ap.parse_args(argv)
+    if args.cmd == "toast":
+        return cmd_toast(args.texto, not args.error)
     cfg = load_config(args.config.resolve())
 
     if args.cmd in ("run", "save"):
