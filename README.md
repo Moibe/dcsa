@@ -72,6 +72,7 @@ Cómo leer el resultado:
 - `(N s sin texto)` es una pausa, o un tramo que Whisper se saltó.
 - `(¿inventado?)` marca frases que Whisper escribe sobre ruido sin voz, como "Gracias por ver el
   video" o un "Gracias" suelto. El minuto que les asigna tampoco es confiable.
+- `(Whisper duda que esto sea voz)`: el texto de ese renglón probablemente sea relleno.
 
 Solo procesa los tramos con sonido de voz y corre con prioridad baja para no quitarle CPU a la
 grabación. En esta laptop, `large-v3-turbo` (el modelo por omisión) tarda lo mismo que dura la voz,

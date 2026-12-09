@@ -47,11 +47,16 @@ def parse_time(s: str) -> float:
     return t
 
 
-def sospechosa(text: str, no_speech_prob: float) -> bool:
-    """Frases que Whisper suele inventar sobre ruido sin voz (aprendidas de subtítulos de YouTube)."""
+def aviso(text: str, no_speech_prob: float) -> str:
+    """Señala renglones poco confiables: frases que Whisper suele inventar sobre ruido (aprendidas de
+    subtítulos de YouTube) y renglones donde el propio modelo duda que haya voz."""
     t = re.sub(r"[^\w\s]", "", text.lower()).strip()
-    return (no_speech_prob > 0.5 or t in ("gracias", "muchas gracias")
-            or any(f in t for f in ("gracias por ver", "suscrib", "amaraorg", "subtítulos", "subtitulos")))
+    if t in ("gracias", "muchas gracias") or any(
+            f in t for f in ("gracias por ver", "suscrib", "amaraorg", "subtítulos", "subtitulos")):
+        return "  (¿inventado? frase típica de Whisper sobre ruido)"
+    if no_speech_prob > 0.5:
+        return "  (Whisper duda que esto sea voz)"
+    return ""
 
 
 def mark(word: str, prob: float) -> str:
@@ -146,8 +151,7 @@ def main() -> int:
         n_low += sum(w.probability < DUDOSA for w in words)
         conf = 100 * sum(w.probability for w in words) / len(words) if words else 0
         text = "".join(mark(w.word, w.probability) for w in words).strip() or s.text.strip()
-        flag = "  (¿inventado? Whisper escribe esto a veces sobre ruido)" if sospechosa(s.text, s.no_speech_prob) else ""
-        print(f"  [{fmt(start)} - {fmt(end)}] {conf:3.0f}%  {text}{flag}")
+        print(f"  [{fmt(start)} - {fmt(end)}] {conf:3.0f}%  {text}{aviso(s.text, s.no_speech_prob)}")
         rows.append((start, end, s.text.strip()))
     t3 = time.time()
     if not rows:
