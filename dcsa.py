@@ -32,7 +32,8 @@ from datetime import datetime, timedelta
 from pathlib import Path
 
 APP = "DCSA"
-ROOT = Path(__file__).resolve().parent
+FROZEN = getattr(sys, "frozen", False)  # True cuando corre como DCSA.exe (PyInstaller)
+ROOT = Path(sys.executable if FROZEN else __file__).resolve().parent
 DEFAULT_CONFIG = ROOT / "config.toml"
 SEG_FMT = "%Y%m%d-%H%M%S"  # nombre de cada segmento = hora local en que empezó
 MUTEX_NAME = "Local\\DCSA_Recorder"  # existe mientras hay una instancia grabando
@@ -596,7 +597,7 @@ STATUS_HOTKEY_ID = 1000
 
 def show_toast(text: str, ok: bool) -> None:
     """Lanza el aviso en un proceso aparte (tkinter necesita su propio hilo principal)."""
-    args = [_pythonw(), str(ROOT / "dcsa.py"), "toast", text] + ([] if ok else ["--error"])
+    args = _self_args() + ["toast", text] + ([] if ok else ["--error"])
     subprocess.Popen(args, creationflags=NO_WINDOW, stdin=subprocess.DEVNULL,
                      stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
 
@@ -645,7 +646,7 @@ def cmd_run(cfg: Config) -> int:
             except OSError:
                 ok = False
             log.info("Ctrl+Alt+%s: estado = %s", cfg.atajo_estado, "grabando" if ok else "NO está grabando")
-            show_toast("Ok, running" if ok else "DCSA: no está grabando", ok)
+            show_toast("Ok, running" if ok else "DCSA offline", ok)
             return
         if hk_id not in hotkeys:
             return
@@ -729,8 +730,27 @@ def _pythonw() -> str:
     return str(cand) if cand.exists() else (shutil.which("pythonw") or sys.executable)
 
 
+def _self_args() -> list[str]:
+    """Cómo volver a lanzar este programa: el .exe, o pythonw + el script."""
+    return [sys.executable] if FROZEN else [_pythonw(), str(ROOT / "dcsa.py")]
+
+
+def cmd_launch(cfg: Config) -> int:
+    """Doble clic en DCSA.exe: arranca la grabación, o avisa si ya estaba prendida."""
+    if is_running():
+        show_toast("Ok, running", True)
+        return 0
+    setup_logging(cfg)
+    show_toast("DCSA iniciado", True)
+    try:
+        return cmd_run(cfg)
+    except Exception:
+        log.exception("Error fatal")
+        return 1
+
+
 def _run_args(cfg: Config) -> list[str]:
-    args = [_pythonw(), str(ROOT / "dcsa.py")]
+    args = _self_args()
     if cfg.path != DEFAULT_CONFIG:
         args += ["--config", str(cfg.path)]
     return args + ["run"]
@@ -797,7 +817,7 @@ def main(argv: list[str] | None = None) -> int:
             stream.reconfigure(errors="replace")
     ap = argparse.ArgumentParser(prog="dcsa", description="Dashcam para la webcam.")
     ap.add_argument("--config", type=Path, default=DEFAULT_CONFIG, help="archivo de configuración")
-    sub = ap.add_subparsers(dest="cmd", required=True)
+    sub = ap.add_subparsers(dest="cmd", required=not FROZEN)
     sub.add_parser("run", help="grabar en primer plano")
     sub.add_parser("start", help="arrancar en segundo plano")
     sub.add_parser("stop", help="detener la instancia en segundo plano")
@@ -812,6 +832,8 @@ def main(argv: list[str] | None = None) -> int:
     if args.cmd == "toast":
         return cmd_toast(args.texto, not args.error)
     cfg = load_config(args.config.resolve())
+    if args.cmd is None:
+        return cmd_launch(cfg)
 
     if args.cmd in ("run", "save"):
         setup_logging(cfg)

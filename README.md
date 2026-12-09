@@ -14,7 +14,24 @@ atajo y guarda los últimos N minutos como MP4. Tarda unos segundos y no pierde 
 | `Ctrl+Alt+0` | los 30 min completos |
 | `Ctrl+Alt+9` | no guarda nada: muestra 2 s el aviso "Ok, running" si está grabando |
 
-Si aprietas `Ctrl+Alt+9` y no aparece nada, DCSA está cerrado: `python dcsa.py start`.
+Si sale "DCSA offline", el programa vive pero no entra video (p. ej. cámara desconectada).
+Si no aparece nada, DCSA está cerrado: abre `DCSA.exe`.
+
+## DCSA.exe
+
+`DCSA.exe` (en la raíz del proyecto, junto a `config.toml`) es la app completa en un archivo:
+
+- **Doble clic:** arranca la grabación y avisa "DCSA iniciado". Si ya estaba prendida, solo avisa "Ok, running".
+- En el Administrador de tareas aparece como **DCSA** (dos procesos `DCSA.exe` más `ffmpeg.exe`).
+- Acepta los mismos comandos: `DCSA.exe stop`, `DCSA.exe install`, etc.
+- El arranque automático de Windows apunta a este exe.
+
+El exe no se guarda en git. Después de cambiar `dcsa.py` hay que regenerarlo:
+
+```powershell
+DCSA.exe stop
+powershell -ExecutionPolicy Bypass -File build.ps1
+```
 
 Los clips quedan en `C:\Users\usuario\Videos\DCSA` con nombres como
 `DCSA_2026-12-09_11-28-52_10min.mp4` (fecha y hora en que apretaste el atajo). No hay notificación:
