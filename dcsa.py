@@ -605,7 +605,7 @@ STATUS_HOTKEY_ID = 1000
 def show_toast(text: str, ok: bool) -> None:
     """Lanza el aviso en un proceso aparte (tkinter necesita su propio hilo principal)."""
     args = _self_args() + ["toast", text] + ([] if ok else ["--error"])
-    subprocess.Popen(args, creationflags=NO_WINDOW, stdin=subprocess.DEVNULL,
+    subprocess.Popen(args, creationflags=NO_WINDOW, stdin=subprocess.DEVNULL, env=_self_env(),
                      stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
 
 
@@ -742,6 +742,17 @@ def _self_args() -> list[str]:
     return [sys.executable] if FROZEN else [_pythonw(), str(ROOT / "dcsa.py")]
 
 
+def _self_env() -> dict[str, str] | None:
+    """Entorno para relanzar el .exe como una instancia independiente.
+
+    DCSA.exe (PyInstaller, un solo archivo) se desempaca en una carpeta temporal. Una copia lanzada
+    desde él hereda esa carpeta en vez de desempacar la suya. Si quien la lanzó termina antes (el
+    comando start) o algo limpia los temporales, la copia se queda sin archivos y Windows muestra
+    "Failed to start embedded python interpreter!". Con esta variable cada copia desempaca lo suyo.
+    """
+    return dict(os.environ, PYINSTALLER_RESET_ENVIRONMENT="1") if FROZEN else None
+
+
 def cmd_launch(cfg: Config) -> int:
     """Doble clic en DCSA.exe: arranca la grabación, o avisa si ya estaba prendida."""
     if is_running():
@@ -772,7 +783,7 @@ def cmd_start(cfg: Config) -> int:
     for flags in (base | subprocess.CREATE_BREAKAWAY_FROM_JOB, base):
         try:
             subprocess.Popen(_run_args(cfg), creationflags=flags, close_fds=True, stdin=subprocess.DEVNULL,
-                             stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
+                             env=_self_env(), stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
             break
         except OSError:
             continue
