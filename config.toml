@@ -19,6 +19,10 @@ codificador = "h264_qsv"   # Intel Quick Sync (la gráfica hace el trabajo); "li
 ventana_minutos = 30
 segmento_segundos = 5
 
+# true = mientras entra video, DCSA le pide a Windows que no suspenda el equipo por inactividad
+# (la pantalla sí se apaga). Sin cámara no lo pide: no hay nada que grabar y gastaría batería.
+mantener_despierto = true
+
 carpeta_clips = "~/Videos/DCSA"
 # Va fuera de AppData a propósito: el Python de la Microsoft Store redirige lo que se escribe ahí.
 carpeta_datos = "~/.dcsa"

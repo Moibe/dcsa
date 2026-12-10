@@ -114,6 +114,8 @@ Store redirige lo que se escribe ahí a una carpeta privada.
 4. **Vigilar.** Si ffmpeg se cae o deja de escribir 20 s, se reinicia solo (5, 10, 20… hasta 60 s
    de espera si falla seguido). Antes de que el equipo se suspenda se detiene, y se reanuda al
    despertar.
+5. **No dormirse.** Mientras entra video, DCSA le pide a Windows que no suspenda el equipo por
+   inactividad (`mantener_despierto` en `config.toml`). La pantalla se apaga igual.
 
 Detalles técnicos y pruebas: [docs/poc-buffer-circular.md](docs/poc-buffer-circular.md).
 
@@ -124,5 +126,11 @@ Detalles técnicos y pruebas: [docs/poc-buffer-circular.md](docs/poc-buffer-circ
 - **Precisión de ±5 s.** "Últimos 10 min" da entre 10:00 y 10:10, porque se corta en los bordes de los pedazos.
 - **Huecos.** Si la cámara estuvo desconectada o el equipo suspendido, el clip salta ese hueco
   (no lo rellena con negro).
+- **Sin cámara.** DCSA sigue vivo y reintenta abrirla cada 60 s, sin límite: empieza a grabar a
+  más tardar un minuto después de conectarla. Mientras tanto `Ctrl+Alt+9` dice "DCSA offline" y el
+  equipo se puede suspender como siempre.
+- **Con batería el equipo sí se duerme.** Conectado a la corriente no se suspende mientras graba.
+  Con batería Windows ignora la petición a los 5 minutos de vencido su tiempo de suspensión (aquí
+  3 min: se duerme tras ~8 min sin usarlo). Tampoco evita la suspensión que pides tú (menú, botón).
 - **Esta webcam entrega ~20 fps** (con poca luz), aunque anuncia 30. Se graba con los tiempos reales,
   así que el video no sale acelerado.

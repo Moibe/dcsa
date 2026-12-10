@@ -64,6 +64,7 @@ class Config:
     atajos: dict[str, float]
     atajo_estado: str = ""  # Ctrl+Alt+<tecla> = mostrar si está grabando ("" = sin atajo)
     microfono2: str = ""  # segundo micrófono, en otra pista de audio ("" = solo uno)
+    mantener_despierto: bool = True  # mientras entra video, pedir a Windows que no suspenda el equipo
 
     @property
     def buffer_dir(self) -> Path:
@@ -107,6 +108,7 @@ def load_config(path: Path) -> Config:
         atajos=atajos,
         atajo_estado=estado,
         microfono2=d.get("microfono2", "") if d.get("microfono", "") else "",
+        mantener_despierto=bool(d.get("mantener_despierto", True)),
     )
 
 
@@ -125,6 +127,8 @@ MOD_ALT, MOD_CONTROL, MOD_NOREPEAT = 0x0001, 0x0002, 0x4000
 QS_ALLINPUT, PM_REMOVE, WAIT_OBJECT_0, INFINITE = 0x04FF, 0x0001, 0x0, 0xFFFFFFFF
 ERROR_ALREADY_EXISTS, SYNCHRONIZE, EVENT_MODIFY_STATE = 183, 0x00100000, 0x0002
 JobObjectExtendedLimitInformation, JOB_OBJECT_LIMIT_KILL_ON_JOB_CLOSE = 9, 0x2000
+POWER_REQUEST_CONTEXT_SIMPLE_STRING, PowerRequestSystemRequired = 0x1, 1
+INVALID_HANDLE_VALUE = ctypes.c_void_p(-1).value
 
 
 class WNDCLASSW(ctypes.Structure):
@@ -153,6 +157,19 @@ class JOBOBJECT_EXTENDED_LIMIT_INFORMATION(ctypes.Structure):
     _fields_ = [("BasicLimitInformation", JOBOBJECT_BASIC_LIMIT_INFORMATION), ("IoInfo", IO_COUNTERS),
                 ("ProcessMemoryLimit", ctypes.c_size_t), ("JobMemoryLimit", ctypes.c_size_t),
                 ("PeakProcessMemoryUsed", ctypes.c_size_t), ("PeakJobMemoryUsed", ctypes.c_size_t)]
+
+
+class _REASON_DETAILED(ctypes.Structure):
+    _fields_ = [("LocalizedReasonModule", wintypes.HMODULE), ("LocalizedReasonId", wintypes.ULONG),
+                ("ReasonStringCount", wintypes.ULONG), ("ReasonStrings", ctypes.POINTER(wintypes.LPWSTR))]
+
+
+class _REASON_UNION(ctypes.Union):
+    _fields_ = [("Detailed", _REASON_DETAILED), ("SimpleReasonString", wintypes.LPWSTR)]
+
+
+class REASON_CONTEXT(ctypes.Structure):
+    _fields_ = [("Version", wintypes.ULONG), ("Flags", wintypes.DWORD), ("Reason", _REASON_UNION)]
 
 
 def _sig(fn, args, res=wintypes.BOOL):
@@ -186,6 +203,9 @@ _sig(kernel32.CloseHandle, [H])
 _sig(kernel32.CreateJobObjectW, [wintypes.LPVOID, wintypes.LPCWSTR], H)
 _sig(kernel32.SetInformationJobObject, [H, ctypes.c_int, wintypes.LPVOID, DWORD])
 _sig(kernel32.AssignProcessToJobObject, [H, H])
+_sig(kernel32.PowerCreateRequest, [ctypes.POINTER(REASON_CONTEXT)], H)
+_sig(kernel32.PowerSetRequest, [H, ctypes.c_int])
+_sig(kernel32.PowerClearRequest, [H, ctypes.c_int])
 
 
 def create_kill_on_close_job():
@@ -200,6 +220,39 @@ def create_kill_on_close_job():
         kernel32.CloseHandle(job)
         return None
     return job
+
+
+class KeepAwake:
+    """Petición a Windows de no suspender el equipo por inactividad mientras esté activa.
+    La pantalla sí se puede apagar, y no impide la suspensión que pide el usuario (menú, botón).
+    Mientras está activa aparece en `powercfg /requests` (como administrador) con su motivo."""
+
+    def __init__(self, enabled: bool, reason: str):
+        self.active = False
+        self.handle = None
+        if not enabled:
+            return
+        ctx = REASON_CONTEXT(Version=0, Flags=POWER_REQUEST_CONTEXT_SIMPLE_STRING)
+        ctx.Reason.SimpleReasonString = reason
+        h = kernel32.PowerCreateRequest(ctypes.byref(ctx))
+        if h and h != INVALID_HANDLE_VALUE:
+            self.handle = h
+        else:
+            log.warning("No pude crear la petición de energía (error %d): el equipo se podrá suspender "
+                        "aunque DCSA esté grabando", ctypes.get_last_error())
+
+    def set(self, on: bool) -> None:
+        if self.handle is None or on == self.active:
+            return
+        fn = kernel32.PowerSetRequest if on else kernel32.PowerClearRequest
+        if fn(self.handle, PowerRequestSystemRequired):
+            self.active = on
+            log.info("Entra video: le pido a Windows no suspender el equipo" if on
+                     else "Sin grabación: el equipo ya se puede suspender")
+        else:
+            log.warning("Windows rechazó la petición de energía (error %d): ya no la uso",
+                        ctypes.get_last_error())
+            self.handle = None
 
 
 def is_running() -> bool:
@@ -289,7 +342,9 @@ class Recorder:
         self.paused = False  # True mientras el equipo está suspendido
         self.stopping = threading.Event()
         self.job = create_kill_on_close_job()
+        self.awake = KeepAwake(cfg.mantener_despierto, "DCSA está grabando la cámara")
         self.thread = threading.Thread(target=self._supervise, name="recorder", daemon=True)
+        self._run = ""  # id de la corrida de ffmpeg en curso
         self._started_at = 0.0
         self._next_start = 0.0
         self._fails = 0
@@ -351,6 +406,7 @@ class Recorder:
         if p is not None and p.poll() is not None:
             ran = now - self._started_at
             self.proc = None
+            self.awake.set(False)
             self._fails = 0 if ran > 60 else self._fails + 1
             delay = min(5 * 2 ** (self._fails - 1), 60) if self._fails else 3
             if self._fails <= 3 or self._fails % 30 == 0:
@@ -371,6 +427,10 @@ class Recorder:
                 sig = (segs[-1].path.name, segs[-1].path.stat().st_size)
             except OSError:
                 pass
+        if segs and segs[-1].run == self._run:
+            # Solo cuando esta corrida ya escribió video: sin cámara ffmpeg muere antes de crear
+            # un segmento, y el equipo se puede suspender en vez de quedarse despierto sin grabar.
+            self.awake.set(True)
         if sig != self._progress[0]:
             self._progress = (sig, now)
         elif now - self._progress[1] > self.STALL_SECONDS and now - self._started_at > self.STARTUP_GRACE:
@@ -393,6 +453,7 @@ class Recorder:
                 run = str(int(time.time()))  # único: entre corridas hay al menos 3 s
                 self.proc = subprocess.Popen(ffmpeg_record_cmd(self.cfg, run), stdin=subprocess.PIPE,
                                              stdout=subprocess.DEVNULL, stderr=lf, creationflags=NO_WINDOW)
+                self._run = run
             except OSError as e:
                 log.error("No pude lanzar ffmpeg (%s): %s", self.cfg.ffmpeg, e)
                 self._next_start = now + 60
@@ -404,6 +465,7 @@ class Recorder:
         log.info("Grabando %s%s", self.cfg.camara, "".join(f" + {m}" for m in (self.cfg.microfono, self.cfg.microfono2) if m))
 
     def _stop_ffmpeg(self, graceful: bool = True) -> None:
+        self.awake.set(False)
         p, self.proc = self.proc, None
         if p is None:
             return
