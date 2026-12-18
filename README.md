@@ -23,7 +23,10 @@ Si no aparece nada, DCSA está cerrado: abre `DCSA.exe`.
 
 - **Doble clic:** arranca la grabación y avisa "DCSA iniciado". Si ya estaba prendida, solo avisa "Ok, running".
 - En el Administrador de tareas aparece como **DCSA** (dos procesos `DCSA.exe` más `ffmpeg.exe`).
-- Acepta los mismos comandos: `DCSA.exe stop`, `DCSA.exe install`, etc.
+- Acepta los mismos comandos: `DCSA.exe stop`, `DCSA.exe install`, etc. `DCSA.exe stop` avisa
+  "DCSA apagado" (o "DCSA ya estaba apagado").
+- En la carpeta de clips hay dos accesos directos: **Encender DCSA** (el exe sin argumentos) y
+  **Apagar DCSA** (`DCSA.exe stop`). No están en git; si se borran, se recrean a mano.
 - El arranque automático de Windows apunta a este exe.
 
 El exe no se guarda en git. Después de cambiar `dcsa.py` hay que regenerarlo:

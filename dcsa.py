@@ -761,18 +761,23 @@ def cmd_save(cfg: Config, minutes: float) -> int:
 
 
 def cmd_stop(cfg: Config) -> int:
+    def tell(text: str, aviso: str) -> None:
+        print(text)
+        if FROZEN:  # el .exe no tiene consola: sin aviso, un acceso directo a "stop" no diría nada
+            show_toast(aviso, False)
+
     h = kernel32.OpenEventW(EVENT_MODIFY_STATE, False, STOP_EVENT_NAME)
     if not h or not is_running():
-        print("DCSA no está corriendo.")
+        tell("DCSA no está corriendo.", "DCSA ya estaba apagado")
         return 0
     kernel32.SetEvent(h)
     kernel32.CloseHandle(h)
     for _ in range(60):
         if not is_running():
-            print("DCSA detenido.")
+            tell("DCSA detenido.", "DCSA apagado")
             return 0
         time.sleep(0.5)
-    print(f"Le pedí que se detuviera pero sigue corriendo; revisa {cfg.log_file}")
+    tell(f"Le pedí que se detuviera pero sigue corriendo; revisa {cfg.log_file}", "DCSA no se pudo apagar")
     return 1
 
 
